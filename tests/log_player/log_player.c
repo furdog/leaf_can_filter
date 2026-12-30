@@ -13,11 +13,11 @@
 void simple_print_frame(struct simple_log_reader *self)
 {
 	int i;
-			
+
 	printf("%011u %08X %02X %i",
 	       self->_frame.timestamp_us, self->_frame.id,
 	       self->_frame.flags, self->_frame.len);
-	       
+
 	for (i = 0; i < self->_frame.len; i++)
 		printf(" %02X", self->_frame.data[i]);
 	printf("\n");
@@ -105,6 +105,9 @@ void leaf_can_filter_print_variables(struct leaf_can_filter_frame *df,
 		leaf_version_sniffer_get_version(&fi.lvs));
 
 	sprintf(buf + strlen(buf), "\033[K\n");
+
+	sprintf(buf + strlen(buf), "discharge_limit_kwt: %f                \n",
+		fi._bms_vars.discharge_limit_r0p25kwt * 0.25f);
 
 	sprintf(buf + strlen(buf), "voltage_V: %f                          \n",
 		fi._bms_vars.voltage_V);
@@ -215,11 +218,12 @@ int main()
 			"ch1_20251127_195942_leaf_ze0_leafspy.csv", /* 9 */
 
 		"../../logs/nv200/00_idle.csv",    /* 10 */
-		"../../logs/nv200/00_leafspy.csv" /* 11 */
+		"../../logs/nv200/00_leafspy.csv", /* 11 */
+		"../../logs/aze0/turtle_24kwh_leaf/ch1_20261005_174311_leaf_turtle_bms_side.csv" /* 12 */
 	};
 
 	FILE *file;
-	
+
 	simple_log_reader_init(&c_inst);
 	log_player_leaf_can_filter_init();
 
@@ -227,13 +231,14 @@ int main()
 	chgc_set_initial_cap_kwh(&fi._chgc, 5.120f);
 	fi.settings.capacity_override_enabled = true;
 	fi.settings.discharge_threshold_enabled = true;
+	fi.settings.discharge_threshold_voltage_V = 340;
 	fi.settings.bms_version_override = 0u;
 	fi.settings.soh_mul = 1.0f;
 	fi.settings.filter_leafspy = true;
 	fi.settings.ir_sensor_multiplier = 1.0;
 	file = fopen(files[0], "r");
 	assert(file);
-	
+
 	c = getc(file);
 	while (!feof(file)) {
 		enum simple_log_reader_event ev;

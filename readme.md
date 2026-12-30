@@ -195,6 +195,16 @@ which is highly undesirable. Must be fixed at any cost…
 Suggested changes: create min voltage slider as temporary solution
 Min voltage 310v - 355v
 
+> 06.10.2026
+
+24kWh aze0 leafs report turtle after 24kwh discharge.
+This is definitely related with previous issue.
+I did some new logs and have found that `LB_Discharge_Power_Limit` below 40kwt
+is definitely related to this behaviour.
+
+Temporal fix is to set this limit above 40 and bypass it once battery
+goes under certain voltage threshold.
+
 ---
 
 ## To-Do List

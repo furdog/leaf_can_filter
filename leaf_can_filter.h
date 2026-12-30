@@ -5,6 +5,9 @@
 #include "charge_counter.h"
 #include "dev_timeout_led_indicator.h"
 
+/** 2min before discharge threshold is considered reached */
+#define LFC_DISCHARGE_THRESHOLD_DEBOUNCE_MS (120u * 1000u)
+
 /******************************************************************************
  * Common
  *****************************************************************************/
@@ -138,7 +141,7 @@ void leaf_version_sniffer_step(struct leaf_version_sniffer *self,
 
 /******************************************************************************
  * BMS variables common for all leaf vehicles
- * 
+ *
  * TODO This structure should reflect original bms values.
  *   Some values are being overriden and some are not.
  *   This causes pretty much confusion when i have to get certain values.
@@ -177,6 +180,9 @@ struct leaf_bms_vars {
 
 	/* Isolation Resistance sensor voltage */
 	uint16_t ir_sensor_wave_voltage_mV;
+
+	/* Discharge allowed in 0.25kWt resolution */
+	uint16_t discharge_limit_r0p25kwt;
 };
 
 void leaf_bms_vars_init(struct leaf_bms_vars *self)
@@ -204,6 +210,8 @@ void leaf_bms_vars_init(struct leaf_bms_vars *self)
 
 	self->ir_sensor_malfunction      = false;
 	self->ir_sensor_wave_voltage_mV  = 0u;
+
+	self->discharge_limit_r0p25kwt = 0u;
 }
 
 /******************************************************************************
@@ -232,11 +240,11 @@ struct leaf_can_filter_settings {
 
 	/* Must be enabled on 24kwh AZE0,
 	   since BMS on this one has a hardcoded bms that tells battery is
-	   dead after 24kwh is drained. Usually if the battery pack is 
+	   dead after 24kwh is drained. Usually if the battery pack is
 	   replaced with >24kwh battery. */
 	bool discharge_threshold_enabled;
 
-	/* How low battery can go, before setting soc to 
+	/* How low battery can go, before setting soc to
 	   discharge_threshold_soc_pct */
 	float discharge_threshold_voltage_V;
 };
@@ -268,6 +276,9 @@ struct leaf_can_filter {
 	/* Counts how much time we spent being undercharged,
 	 * Will reset after 2min (hardcoded) */
 	uint32_t undercharge_counter_ms;
+
+	/* Set to true if voltage is below threshold level */
+	bool discharge_threshold_reached;
 };
 
 /******************************************************************************
@@ -345,7 +356,7 @@ uint8_t _leaf_can_filter_aze0_x5BC_get_cap_bars_overriden(
 	 * and   4bit LSB is a fraction
 	 * BARS from MSB can be calculated by the next (ceiling) formula:
 	 * 	(((0..15) * 100u) + 124u) / 125u;
-	 * 
+	 *
 	 * Since 12 is the highest possible bar count and it can not have
 	 * fraction (there is no 13th bar to round to) the actual
 	 * max value is 240u (11110000b) */
@@ -411,7 +422,7 @@ void _leaf_can_filter_ze0_x5BC(struct leaf_can_filter *self,
 
 		/* Override remain capacity */
 		overriden = chgc_get_remain_cap_wh(&self->_chgc) / 80U;
-		frame->data[0] &= 0x00u; /* mask: 00000000 */	
+		frame->data[0] &= 0x00u; /* mask: 00000000 */
 		frame->data[0] |= (overriden >> 2u);
 		frame->data[1] &= 0x3Fu; /* mask: 00111111 */
 		frame->data[1] |= (overriden << 6u);
@@ -679,7 +690,8 @@ void _leaf_can_filter_control_discharge(struct leaf_can_filter *self,
 	if (discharge_threshold_reached) {
 		/* Delay triggering due to instant voltage fluctuations
 		 * (up to 2min) */
-		if (self->undercharge_counter_ms > (120u * 1000u)) {
+		if (self->undercharge_counter_ms >
+		    LFC_DISCHARGE_THRESHOLD_DEBOUNCE_MS) {
 			/* Just reset (Still may trigger lately,
 			 * 	       but whatever) */
 			self->undercharge_counter_ms = 0u;
@@ -687,12 +699,16 @@ void _leaf_can_filter_control_discharge(struct leaf_can_filter *self,
 			/* Set manual capacity to 1% */
 			chgc_set_initial_cap_kwh(&self->_chgc,
 				chgc_get_full_cap_kwh(&self->_chgc) * 0.01);
+
+			self->discharge_threshold_reached = true;
 		}
 
 		self->undercharge_counter_ms += delta_time_ms;
 	} else {
 		/* Reset counter if above threshold */
 		self->undercharge_counter_ms = 0u;
+
+		self->discharge_threshold_reached = false;
 	}
 }
 
@@ -791,7 +807,7 @@ void _leaf_can_filter(struct leaf_can_filter *self,
 		 * (as we know that this message has 10ms period anyways) */
 		_leaf_can_filter_control_discharge(self, 10u);
 
-		/* Report voltage and current to our energy counter 
+		/* Report voltage and current to our energy counter
 		 * (Raw values scaled by 2x) */
 		chgc_set_voltage_V(&self->_chgc, voltage_500mV);
 		chgc_set_current_A(&self->_chgc, current_500mA);
@@ -808,6 +824,30 @@ void _leaf_can_filter(struct leaf_can_filter *self,
 	case 0x1DCu: {
 		uint16_t charge_power_limit_250w   = 0U;
 		uint16_t max_power_for_charger_kwt = 0U;
+		uint16_t discharge_limit_r0p25kwt  = 0U;
+
+		discharge_limit_r0p25kwt =
+			((uint16_t)frame->data[0] << 2u) |
+			((uint16_t)frame->data[1] >> 6u);
+
+		if (self->settings.capacity_override_enabled &&
+		    self->settings.discharge_threshold_enabled &&
+		    !self->discharge_threshold_reached &&
+		   (discharge_limit_r0p25kwt < (42u * 4u))
+		) {
+			/** Override LB_Discharge_Power_Limit to 42kwt
+			 * if we're above discharge voltage threshold */
+			discharge_limit_r0p25kwt = 42u * 4u;
+
+			frame->data[0] &= 0x00u; /* mask: 00000000 */
+			frame->data[0] |= (discharge_limit_r0p25kwt >> 2u);
+			frame->data[1] &= 0x3Fu; /* mask: 00111111 */
+			frame->data[1] |= (discharge_limit_r0p25kwt << 6u);
+		}
+
+		/** After override */
+		self->_bms_vars.discharge_limit_r0p25kwt =
+			discharge_limit_r0p25kwt;
 
 		/* LB_Charge_Power_Limit */
 		charge_power_limit_250w =
@@ -824,6 +864,8 @@ void _leaf_can_filter(struct leaf_can_filter *self,
 
 		self->_bms_vars.max_power_for_charger_kwt =
 			(float)max_power_for_charger_kwt * 0.1 - 10.0;
+
+		_leaf_can_filter_calc_crc8(frame);
 
 		break;
 	}
@@ -865,7 +907,7 @@ void _leaf_can_filter(struct leaf_can_filter *self,
 
 			/* SG_ LB_SOC : 7|10@0+ (1,0) [0|1000] "%+1"
 			   Vector__XXX */
-			frame->data[0] &= 0x00u; /* mask: 00000000 */	
+			frame->data[0] &= 0x00u; /* mask: 00000000 */
 			frame->data[0] |= (overriden >> 2u);
 			frame->data[1] &= 0x3Fu; /* mask: 00111111 */
 			frame->data[1] |= (overriden << 6u);
@@ -909,7 +951,7 @@ void _leaf_can_filter(struct leaf_can_filter *self,
 		_leaf_can_filter_calc_crc8(frame);
 
 		break;
-	
+
 	default:
 		break;
 	}
@@ -982,6 +1024,7 @@ void leaf_can_filter_init(struct leaf_can_filter *self)
 	lcf_sr_init(&self->soh_rst_fsm);
 
 	self->undercharge_counter_ms = 0u;
+	self->discharge_threshold_reached = false;
 }
 
 void leaf_can_filter_process_frame(struct leaf_can_filter *self,

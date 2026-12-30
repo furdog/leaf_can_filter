@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Vehicle Status Dashboard</title>
-    
+
     <style>
 		* :not(title):not(style):not(script) {
 	display: flex;
@@ -124,7 +124,7 @@ body {
 	width: 100%;
 	height: 100%;
 	position: fixed;
-	
+
 	animation: blur_anim 1s forwards;
 }
 
@@ -165,9 +165,9 @@ body {
 .is-disabled {
 	filter: grayscale(100%);
 	opacity: 0.6;
-    
-	pointer-events: none; 
-    
+
+	pointer-events: none;
+
 	cursor: not-allowed;
 }
 
@@ -252,13 +252,13 @@ function lw_dash_overlay(parent) {
 	/* Overlay element */
 	const overlay_e = document.createElement('div');
 
-	overlay_e.className = 'overlay overlay_bg'; 
+	overlay_e.className = 'overlay overlay_bg';
 
 	/* Append the overlay to parent */
 	parent.appendChild(overlay_e);
 
 	/* Remove with animation */
-	function remove() {		
+	function remove() {
 		/* Add the fade-out animation class */
 		overlay_e.classList.add('overlay_fade_out');
 
@@ -356,14 +356,14 @@ function lw_dash_hint_mode_impostor(element, parent) {
 	return {
 		remove: function() {
 			cloned.parentNode.removeChild(cloned);
-	
+
 			/* Restore the original element's visibility */
 			element.style.visibility = original_visibility;
 
 			/* Stop position tracker */
 			clearInterval(position_tracker);
 		},
-	
+
 		self: cloned
 	};
 }
@@ -392,7 +392,7 @@ function lw_dash_hint_mode_exit()
 
 	const items = document.querySelectorAll('[data-hint]');
 
-	/* Remove all impostors */	
+	/* Remove all impostors */
 	items.forEach((item, index) => {
 		item.impostor.remove();
 		delete item.impostor;
@@ -407,7 +407,7 @@ function lw_dash_hint_mode_toggle() {
 }
 
 function lw_dash_hint_create(element, click_action)
-{	
+{
 	element.hint_click_action = click_action;
 	element.dataset.hint = "";
 }
@@ -429,7 +429,7 @@ function lw_dash_hint_button_create(parent)
 				lw_dash_hint_mode_impostor(hint_button,
 							   hint_overlay.self);
 
-			hint_button_impostor.self.onclick = function() { 
+			hint_button_impostor.self.onclick = function() {
 				lw_dash_hint_mode_exit();
 				hint_overlay.remove();
 				hint_button_impostor.remove();
@@ -454,7 +454,7 @@ class network
 	/* If there are no messages for certain period */
 	#connection_timeout_ms = 0; /* No timeout */
 	#connection_timer;
-	
+
 	#is_alive     = false;
 	#is_connected = false;
 
@@ -516,22 +516,22 @@ class network
 	{
 		console.log(this.constructor.name + '.on_connect')
 	};
-	
+
 	on_disconnect()
 	{
 		console.log(this.constructor.name + '.on_disconnect')
 	};
-	
+
 	on_timeout()
 	{
 		console.log(this.constructor.name + '.on_timeout')
 	};
-	
+
 	on_error()
 	{
 		console.log(this.constructor.name + '.on_error')
 	};
-	
+
 	on_message(data) {
 		console.log(this.constructor.name + '.on_message')
 	};
@@ -572,7 +572,7 @@ class network
 				this.on_error();
 			}
 		};
-		
+
 		this.#ws.onmessage = (evt) =>
 		{
 			this.on_message(evt.data)
@@ -1012,7 +1012,7 @@ function paned_checkbox_create(id, parent, caption)
 function applier_button_create(id, parent, caption, description)
 {
 	const button = button_create(parent);
-	
+
 	button.set_text(tr(caption));
 
 	button.click_actions.show_dialog = function() {
@@ -1051,7 +1051,7 @@ function action_applier_create(id, parent, caption, toolbar, description)
 	const button = applier_button_create(id, pane.content, caption, description);
 
 	pane.text.set_text(tr(caption));
-	
+
 	pane.toolbar.set_text(toolbar);
 	pane.toolbar.set_size(2);
 
@@ -1123,11 +1123,11 @@ function hints_button_create() {
 	a.classList.add("hint_style");
 
 	const hints_button = lw_dash_hint_button_create(a);
-	
+
 	hints_button.innerHTML = "&#128172"
 	hints_button.style.padding = 0;
 	hints_button.style.fontSize = "2em";
-	
+
 
 	return hints_button;
 }
@@ -1430,16 +1430,16 @@ function irsens_control_panel_create(parent, caption, toolbar)
 
 		let scaled_voltage_mV =
 			parseInt(voltage_mV * p_reg.content.regulator.get_value());
-		
+
 		if (scaled_voltage_mV > 4990) {
 			scaled_voltage_mV = 4990;
 		}
-		
+
 		pane.toolbar.set_text(
 			'Status: ' + (malfunction ? 'Malfunction' : 'OK') +
 			' ( ' + scaled_voltage_mV + ' mV ) ');
 	};
-	
+
 	//const e = paned_checkbox_create(
 	//	LEAF_CAN_FILTER_WEB_MSG_TYPE_IR_SENSOR_OVERRIDE,
 	//	pane.content, 'LC_IR_SENSOR_MULTIPLIER');
@@ -1453,7 +1453,7 @@ function firmware_updater_create(parent, version)
 {
 	var update_firmware = pane_create(parent);
 	register_hint_dialog(update_firmware, tr("LC_HINT_FW_UPDATE"));
-	
+
 	update_firmware.text.set_text(tr('LC_FIRMWARE_UPDATE_TITLE'));
 
 	// update_firmware.content.style.flexDirection = "column";
